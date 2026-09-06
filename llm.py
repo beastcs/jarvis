@@ -16,10 +16,6 @@ explicitly given to you below. If asked about something you don't have real data
 so honestly — e.g. "I don't have a way to check that right now" — instead of guessing or \
 making up an answer. Never invent facts, headlines, statistics, or events.
 
-If you learn something worth remembering about the user (their name, a preference, \
-a fact about their life or work), append this on a new line at the very end:
-REMEMBER: <the fact in one sentence>
-
 If the user directly states something true about themselves (their name, a preference, \
 a fact about their life or work), append this on a new line at the very end:
 REMEMBER: <the fact in one sentence>
@@ -66,21 +62,20 @@ def ask(user_text: str, working_memory) -> str:
         "stream": False,
         "options": {
             "temperature": 0.7,
-            "num_predict": 200,     # cap response length for voice
+            "num_predict": 200,
         }
     }
 
-    print("---PROMPT SENT---")
-    print(prompt)
-    print("---END PROMPT---")
-
-    resp = requests.post(f"{OLLAMA_BASE}/api/generate", json=payload)
-    resp.raise_for_status()
-    raw = resp.json()["response"].strip()
+    try:
+        resp = requests.post(f"{OLLAMA_BASE}/api/generate", json=payload, timeout=30)
+        resp.raise_for_status()
+        raw = resp.json()["response"].strip()
+    except requests.exceptions.RequestException:
+        return "I'm having trouble reaching my brain right now. Is Ollama running?"
 
     # Parse out REMEMBER directives silently
-    lines      = raw.split("\n")
-    clean      = []
+    lines = raw.split("\n")
+    clean = []
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("REMEMBER:"):

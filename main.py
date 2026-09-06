@@ -1,10 +1,13 @@
 import sys
+import threading
+import time
 from stt import listen
 from llm import ask
 from tts import speak
 from briefing import get_briefing
 from wakeword import start as start_wakeword, wait_for_wake, reset
 from memory import WorkingMemory, episodic
+from vision import has_scene_changed, describe_scene
 
 IDLE_TIMEOUT = 120   # seconds of silence before Jarvis goes back to sleep
 
@@ -20,9 +23,15 @@ def run_session():
     session_log = []
     idle_turns  = 0
 
+    vision_thread = threading.Thread(target=_vision_watch_loop, args=(speak,), daemon=True)
+    vision_thread.start()
+    
     # Deliver the wake-up briefing
     print("\n⚡ Generating briefing...")
-    briefing = get_briefing()
+    try:
+        briefing = get_briefing()
+    except Exception:
+        briefing = "I'm back online, though I had trouble putting together your briefing."
     print(f"  Jarvis: {briefing}\n")
     speak(briefing)
 
@@ -50,6 +59,17 @@ def run_session():
             if summary:
                 episodic.store(summary)
             return   # back to wake word loop
+        
+        # Vision trigger
+        if any(w in user_input.lower() for w in ["what do you see", "look at this", "what am i holding", "take a look"]):
+            print("\n👁️  Looking...")
+            description = describe_scene()
+            print(f"  Jarvis: {description}\n")
+            speak(description)
+            working.add("user", user_input)
+            working.add("assistant", description)
+            session_log.append(f"User: {user_input} → Jarvis (vision): {description}")
+            continue
 
         # Exit entirely
         if any(w in user_input.lower() for w in ["exit", "quit", "terminate"]):
@@ -67,6 +87,23 @@ def run_session():
 
         print(f"  Jarvis: {response}\n")
         speak(response)
+
+_last_trigger_time = 0
+COOLDOWN_SECS = 15
+
+def _vision_watch_loop(speak_fn):
+    """Runs in the background during an active session, checks for scene changes."""
+    global _last_trigger_time
+    while True:
+        time.sleep(5)  # check every 5 seconds — cheap, so this is fine
+        if has_scene_changed() and (time.time() - _last_trigger_time) > COOLDOWN_SECS:
+            _last_trigger_time = time.time()
+            print("\n👁️  Change detected...")
+            description = describe_scene(
+                prompt="Something changed in the scene. Briefly note what you notice, in one casual sentence."
+            )
+            print(f"  Jarvis (proactive): {description}\n")
+            speak_fn(description)
 
 def main():
     print("=" * 45)

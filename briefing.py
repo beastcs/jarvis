@@ -57,7 +57,7 @@ Greet the user like they just walked in the door. Weave all the info together na
             "model":  OLLAMA_MODEL,
             "prompt": prompt,
             "stream": False,
-            "options": {"temperature": 0.9, "num_predict": 180}
+            "options": {"temperature": 0.6, "num_predict": 180}
         }
     )
     resp.raise_for_status()

@@ -20,10 +20,14 @@ CORE_FILE       = "memory/core_memory.json"
 EPISODIC_FILE   = "memory/episodic_memory.json"
 
 # VAD (Voice Activity Detection)
-VAD_AGGRESSIVENESS = 2          # 0-3, higher = more aggressive silence cutting
+VAD_AGGRESSIVENESS = 3          # 0-3, higher = more aggressive silence cutting
 SILENCE_THRESHOLD  = 1.2        # seconds of silence before stopping recording
 MAX_RECORD_SECS    = 30         # safety cap
 
 #Wake word
 CITY              = "Lucknow"   # for weather in briefing
 WAKE_PHRASES    = ["wake up", "daddy's home", "hey jarvis"]
+
+# Vision
+VISION_MODEL   = "qwen2.5vl:7b"
+CAMERA_INDEX   = 0          # 0 = default webcam, change if you have multiple
