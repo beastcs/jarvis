@@ -7,9 +7,21 @@ from tts import speak
 from briefing import get_briefing
 from wakeword import start as start_wakeword, wait_for_wake, reset
 from memory import WorkingMemory, episodic
-from vision import has_scene_changed, describe_scene
+from vision import has_scene_changed, describe_scene, ask_about_scene
 
 IDLE_TIMEOUT = 120   # seconds of silence before Jarvis goes back to sleep
+
+VISION_TRIGGERS = [
+    "what do you see", "look at this", "take a look", "what am i holding",
+    "what is this", "what's this", "what is that", "what's that",
+    "explain this", "explain what", "describe this", "describe what",
+    "read this", "read that", "what does this say", "what does it say",
+    "what's written", "what is written", "on the screen", "on my screen",
+]
+
+def _is_vision_request(text: str) -> bool:
+    t = text.lower().replace("\u2019", "'")
+    return any(p in t for p in VISION_TRIGGERS)
 
 def summarize_session(log: list[str]) -> str:
     if not log:
@@ -19,13 +31,18 @@ def summarize_session(log: list[str]) -> str:
 
 def run_session():
     """One full active session — from wake to sleep."""
+    stop_vision = threading.Event()
+    threading.Thread(target=_vision_watch_loop, args=(speak, stop_vision), daemon=True).start()
+    try:
+        _converse()
+    finally:
+        stop_vision.set()   # runs on every exit path: sleep, idle timeout, terminate
+
+def _converse():
     working     = WorkingMemory()
     session_log = []
     idle_turns  = 0
 
-    vision_thread = threading.Thread(target=_vision_watch_loop, args=(speak,), daemon=True)
-    vision_thread.start()
-    
     # Deliver the wake-up briefing
     print("\n⚡ Generating briefing...")
     try:
@@ -61,9 +78,9 @@ def run_session():
             return   # back to wake word loop
         
         # Vision trigger
-        if any(w in user_input.lower() for w in ["what do you see", "look at this", "what am i holding", "take a look"]):
+        if _is_vision_request(user_input):
             print("\n👁️  Looking...")
-            description = describe_scene()
+            description = ask_about_scene(user_input)
             print(f"  Jarvis: {description}\n")
             speak(description)
             working.add("user", user_input)
@@ -91,17 +108,18 @@ def run_session():
 _last_trigger_time = 0
 COOLDOWN_SECS = 15
 
-def _vision_watch_loop(speak_fn):
+def _vision_watch_loop(speak_fn, stop: threading.Event):
     """Runs in the background during an active session, checks for scene changes."""
     global _last_trigger_time
-    while True:
-        time.sleep(5)  # check every 5 seconds — cheap, so this is fine
+    while not stop.wait(5):  # check every 5 seconds; wakes immediately when stop is set
         if has_scene_changed() and (time.time() - _last_trigger_time) > COOLDOWN_SECS:
             _last_trigger_time = time.time()
             print("\n👁️  Change detected...")
             description = describe_scene(
                 prompt="Something changed in the scene. Briefly note what you notice, in one casual sentence."
             )
+            if stop.is_set():   # session ended while the VLM was thinking — stay quiet
+                return
             print(f"  Jarvis (proactive): {description}\n")
             speak_fn(description)
 
