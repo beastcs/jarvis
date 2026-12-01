@@ -1,5 +1,81 @@
 # Jarvis — Project Blueprint
 
+_College AI term project · Local Multimodal Voice Assistant_
+
+## Current Stack
+
+- **Brain & Router**: Python + Ollama (`llama3.1:8b`) — handles conversation, memory directives (`REMEMBER:`), and trigger-free routing (`USE_VISION`, `USE_FACE`)
+- **Vision**: Ollama (`qwen2.5vl:7b`) — on-demand high-resolution (1280x720) object, scene, and screen/text explanation, plus optional background frame-differencing mode
+- **Face Recognition**: OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) + SFace (`face_recognition_sface_2021dec.onnx`) in `face/` — local CPU inference with cosine-similarity matching (`memory/faces.json`)
+- **STT**: `faster-whisper` (`base` model for conversation, `tiny` for wake-word detection) + `webrtcvad`
+- **TTS**: `edge-tts` (`en-GB-RyanNeural`) wrapped in error handling with optional offline `pyttsx3` fallback
+- **Wake word**: Continuous background listener (`wakeword.py`), phrases: `"wake up"`, `"daddy's home"`, `"hey jarvis"`
+- **Memory**: Three-tier — working (sliding window, 12 turns, including wake-up briefing), episodic (`nomic-embed-text` embeddings + cosine similarity recall), and persistent core facts (`memory/core_memory.json`)
+- **Extras**: Smart wake-up briefing (time/date, weather via `wttr.in`, random fact, personalized via core memory) and live BBC RSS news headlines
+- **Hardware**: Ryzen 5 9600X, 32GB RAM, RX 9060 XT 16GB, DeepCool PL650D 650W PSU
+- **Frontend (deferred)**: Unity 3D avatar (UniVRM, uLipSync, NativeWebSocket) — listed as future work
+
+---
+
+## Roadmap & Status
+
+### Phase 1: Harden the core — COMPLETE
+
+- [x] Full voice loop working end-to-end: wake word -> briefing -> listen -> respond -> speak -> sleep
+- [x] Core memory persists explicit user facts across sessions (`REMEMBER:` directive tightened to prevent hallucinated facts)
+- [x] Episodic memory stores and recalls session summaries via `nomic-embed-text` embeddings
+- [x] Real news integration (BBC RSS) with code-level fallback on network failure
+- [x] Anti-hallucination system prompt — refuses to fabricate news, live data, or visual observations
+- [x] Real-time time/date injected into every LLM prompt
+- [x] Mic long-listen bug resolved (`VAD_AGGRESSIVENESS = 3`)
+- [x] Wake-up briefing added to `WorkingMemory` so follow-up questions work immediately after wake
+- [x] Error handling: Ollama-unreachable fallback, mic-unavailable fallback, briefing-failure fallback, and `edge-tts` 403 crash protection (`try/except` + `pyttsx3` fallback in `tts.py`)
+
+### Phase 2: Vision & Face Recognition Integration — COMPLETE
+
+**Interaction mode: Trigger-free LLM-routed On-Demand (default) + Optional Proactive Mode**
+
+- By default (`PROACTIVE_VISION = False` in `config.py`), the camera only activates when the user asks a visual or identity question—no background snapshots or unprompted interruptions.
+- Instead of brittle keyword lists, `llama3.1:8b` routes natural speech by emitting `USE_VISION` or `USE_FACE` directives.
+- Optional proactive background mode (`PROACTIVE_VISION = True`) remains available: a 5-second grayscale frame-differencing loop with a 15-second cooldown and a `threading.Event` stop flag so background threads exit cleanly on sleep/timeout/terminate.
+
+**Built and verified live:**
+
+- [x] `vision.py`: `capture_frame(hires=...)`, `describe_scene()`, `ask_about_scene(question)`, `has_scene_changed()`
+- [x] High-res capture (1280x720 with 8 warm-up frames) for reading/explaining text on screens and identifying held objects
+- [x] Vision anti-hallucination prompt (`QUESTION_PROMPT`) instructing `qwen2.5vl:7b` to state when something is blurry, cut off, or unreadable instead of guessing
+- [x] `face/faces.py` & `face/enroll.py`: OpenCV YuNet + SFace local face detection, 5-frame averaged enrollment, and cosine-similarity recognition (threshold `0.363`) — verified live (`0.654` enrollment check, `0.729` in-session match)
+- [x] Thread safety: `_camera_lock` in `vision.py`, `_speak_lock` in `tts.py`, and per-session `stop_vision` event in `main.py`
+- [x] Memory integration: Vision and face recognition responses are logged into both `WorkingMemory` and `session_log` (saved to episodic memory when a session ends)
+
+### Phase 3: Latency & Performance Evaluation — IN PROGRESS
+
+Built-in `time.perf_counter()` instrumentation added to `main.py`. Initial live measurements:
+
+| Pipeline Path     | Model / Stack              | Measured Latency                  | Notes                                                               |
+| :---------------- | :------------------------- | :-------------------------------- | :------------------------------------------------------------------ |
+| Standard LLM Turn | `llama3.1:8b` (Ollama)     | 4.97s – 6.04s                     | Includes episodic recall + generation                               |
+| Face Recognition  | OpenCV YuNet + SFace (CPU) | 4.44s (in-session) / 5.89s (cold) | Dominated by webcam open + warm-up frames                           |
+| On-Demand Vision  | `qwen2.5vl:7b` (1280x720)  | 28.36s (cold load)                | Includes VRAM model load alongside `llama3.1:8b` + 8 warm-up frames |
+
+### Phase 4: Polish + Submission — IN PROGRESS
+
+- [x] Update project blueprint (`jarvis-vision-blueprint.md`) and run/test guide (`run.md`)
+- [ ] Finalize submission documentation (`DOCUMENTATION.md`: architecture diagram, design decisions, latency analysis, lessons learned)
+- [ ] Write and rehearse live demo script (`DEMO_SCRIPT.md`)
+
+---
+
+## Deliberately Deferred / Future Work
+
+- **Persistent camera handle**: Opening `cv2.VideoCapture` fresh per call adds ~3–4s of overhead; keeping the stream open in a background worker would cut face-recognition latency under 200ms.
+- **Model preloading / keep-alive tuning**: Keeping `qwen2.5vl:7b` warm in VRAM or switching to a smaller VLM for quick queries to eliminate the ~28s cold-load spike.
+- **Proactive change-detection tuning**: Filtering lighting flicker and minor motion when `PROACTIVE_VISION = True`.
+- **Unity 3D Avatar**: UniVRM + uLipSync + NativeWebSocket frontend (partially set up, deferred from submission).
+- **Standalone packaging**: Bundling local models, runtime, and license-checked weights into an offline desktop installe
+
+# Jarvis — Project Blueprint
+
 _College AI term project · 3-month deadline_
 
 ## Current Stack

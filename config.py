@@ -31,3 +31,4 @@ WAKE_PHRASES    = ["wake up", "daddy's home", "hey jarvis"]
 # Vision
 VISION_MODEL   = "qwen2.5vl:7b"
 CAMERA_INDEX   = 0          # 0 = default webcam, change if you have multiple
+PROACTIVE_VISION = False    # True = background polling, False = on-demand only
